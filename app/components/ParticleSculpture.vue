@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type * as T3 from 'three'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import {T} from '~/data/texts'
 const host = ref<HTMLDivElement>()
 const ready = ref(false)
 const playing = ref(true)
@@ -424,7 +425,7 @@ onUnmounted(() => {
     <div class="sculpture-axis axis-one" aria-hidden="true">+</div>
     <div class="sculpture-axis axis-two" aria-hidden="true">+</div>
     <div ref="host" class="sculpture-canvas" role="img"
-         aria-label="logo 模型粒子化雕塑，可通过鼠标交互"/>
+         :aria-label="T.home.logoAria"/>
     <svg v-if="!ready" class="sculpture-fallback" viewBox="0 0 500 500" aria-hidden="true">
       <g fill="none" stroke="#c2f970" stroke-width=".7" opacity=".6">
         <ellipse v-for="i in 32" :key="i" cx="250" cy="250" rx="155" :ry="35 + i * 2.9"
@@ -436,7 +437,7 @@ onUnmounted(() => {
     <div class="sculpture-bottom"><span class="mono sculpture-hint"><span
         class="status-dot"/> {{ ready ? 'MOVE TO EXPLORE' : 'GENERATIVE GEOMETRY' }}</span>
       <div class="sculpture-controls">
-        <button :aria-label="playing ? '暂停动画' : '播放动画'" @click="playing = !playing">
+        <button :aria-label="playing ? T.common.pauseAnimation : T.common.playAnimation" @click="playing = !playing">
           <AppIcon :name="playing ? 'pause' : 'play'" :size="12"/>
         </button>
       </div>

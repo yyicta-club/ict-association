@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {T} from '~/data/texts'
+
 const props = withDefaults(defineProps<{
     series: {label: string, value: number}[]
     height?: number
@@ -62,7 +64,7 @@ const tooltipStyle = computed(() => {
 
 <template>
   <div class="admin-chart">
-    <svg :viewBox="`0 0 ${W} ${H}`" role="img" aria-label="访问趋势图">
+    <svg :viewBox="`0 0 ${W} ${H}`" role="img" :aria-label="T.admin.overview.trendChartLabel">
       <defs>
         <linearGradient id="adminAreaGradient" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#c2f970" stop-opacity=".26"/>

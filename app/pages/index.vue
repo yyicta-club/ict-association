@@ -1,39 +1,61 @@
 <script setup lang="ts">
-import {directions, news} from '~/data/content'
+import type {ArticleListItem, Paged} from '~/types/api'
+import {apiGet, assetUrl} from '~/utils/api'
+import {formatDotDate, toIsoDate} from '~/utils/format'
+import {T} from '~/data/texts'
 
 useSeoMeta({
-  title: '信息通信技术协会 · 保持好奇，创造可能',
-  description: '信息工程学院直属协会。探索 Web 开发、硬件网络与创意实践，和有趣的人，一起创造有意思的事。'
+  title: T.home.seoTitle,
+  description: T.home.seoDescription
 })
 // useReveal()
+
+/** 首页新闻区：一次取回最新动态，置顶优先（与详情页的"相关文章"复用同一份数据） */
+const {
+    data: articles,
+    pending,
+    error,
+    refresh
+} = await useAsyncData(
+  'site:articles',
+  () => apiGet<Paged<ArticleListItem>>('/tourist/articles', {page: 1, pageSize: 100})
+)
+
+const items = computed(() => articles.value?.items ?? [])
+/** 头条动态 */
+const featured = computed(() => items.value[0] ?? null)
+/** 其余动态（最多 4 条） */
+const rest = computed(() => items.value.slice(1, 5))
 </script>
 
 <template>
   <div>
     <section class="hero container" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <h1 id="hero-title">信息协会<br/>找到<span class="text-lime">同好<span
-            class="title-period"></span></span>，学习<span class="text-lime">进步</span></h1>
-        <p class="hero-description">这里是信息通信技术协会。<br/>一群热爱技术的人，一个让想法发生的地方。<br
-            class="desktop-only"/>本站仅由协会成员维护，欢迎加入我们。</p>
+        <h1 id="hero-title">{{ T.home.heroTitleLine1 }}<br/>{{ T.home.heroTitlePrefix }}<span
+            class="text-lime">{{ T.home.heroTitleHighlight1 }}<span
+            class="title-period"></span></span>{{ T.home.heroTitleMiddle }}<span
+            class="text-lime">{{ T.home.heroTitleHighlight2 }}</span></h1>
+        <p class="hero-description">{{ T.home.heroDescriptionLine1 }}<br/>{{ T.home.heroDescriptionLine2 }}<br
+            class="desktop-only"/>{{ T.home.heroDescriptionLine3 }}</p>
       </div>
       <div class="hero-art">
         <ParticleSculpture/>
       </div>
       <div class="hero-bottom"><a href="#directions" class="scroll-cue"><span class="scroll-box"><AppIcon name="down"
-                                                                                                          :size="14"/></span><span
-          class="mono">SCROLL TO DISCOVER</span></a>
-        <span class="hero-manifesto">模型由27hrs提供
+                                                                                                           :size="14"/></span><span
+          class="mono">{{ T.home.scrollCue }}</span></a>
+        <span class="hero-manifesto">{{ T.home.modelCredit }}
 <!--          <span class="mono">/ MORE THAN A CLUB</span>-->
         </span>
         <span
           class="mono hero-index">01 — 02</span></div>
     </section>
 
-    <div class="tech-strip" aria-label="探索、编程、连接、创造">
+    <div class="tech-strip" :aria-label="T.home.techStripLabel">
       <div class="container tech-strip-inner">
-        <span>EXPLORE <i>↗</i></span><span>CODE <i>✳</i></span><span>CONNECT <i>↗</i></span><span>CREATE <i>✳</i></span><span
-          class="strip-last">REPEAT <i>↗</i></span></div>
+        <span v-for="(item, index) in T.home.techStrip" :key="item.label" :class="{'strip-last': index === T.home.techStrip.length - 1}">{{ item.label }} <i>{{ item.mark }}</i></span>
+      </div>
     </div>
 
     <!--    注释-->
@@ -97,35 +119,66 @@ useSeoMeta({
     <!--      </div>-->
     <!--    </section>-->
 
+    <BannerCarousel/>
+
     <section class="news-section section container">
       <div class="section-heading reveal">
-        <div><span class="eyebrow"><span class="section-number">01 /</span> WHAT'S HAPPENING</span>
-          <h2>协会新闻，相当新鲜了<span class="text-lime">~</span></h2></div>
-        <NuxtLink to="/news" class="text-link">全部动态
+        <div><span class="eyebrow"><span class="section-number">01 /</span> {{ T.home.newsEyebrow }}</span>
+          <h2>{{ T.home.newsTitle }}<span class="text-lime">~</span></h2></div>
+        <NuxtLink to="/news" class="text-link">{{ T.home.newsLink }}
           <AppIcon name="diagonal" :size="16"/>
         </NuxtLink>
       </div>
-      协会
-      <div class="home-news-grid reveal">
-        <NuxtLink :to="`/news/${news[0]!.slug}`" class="featured-news">
-          <div class="featured-news-image"><img src="/images/minecraft-world.jpg"
-                                                alt="协会 Minecraft 世界中的森林与天空" width="990" height="520"
-                                                loading="lazy"/><span class="image-label mono"><span
-              class="status-dot"/> OUR LITTLE UNIVERSE</span><span class="image-arrow"><AppIcon name="diagonal"
-                                                                                                :size="25"/></span>
+
+      <!-- 加载中 -->
+      <div v-if="pending" class="home-news-state">
+        <span class="home-news-spinner"/>
+        <p>{{ T.common.loading }}</p>
+      </div>
+
+      <!-- 加载失败 -->
+      <div v-else-if="error" class="home-news-state">
+        <AppIcon name="alert" :size="30"/>
+        <strong>{{ T.home.newsErrorTitle }}</strong>
+        <p>{{ T.home.newsErrorHint }}</p>
+        <button class="button button-outline" type="button" @click="refresh()">{{ T.common.retry }}</button>
+      </div>
+
+      <!-- 暂无动态 -->
+      <div v-else-if="!items.length" class="home-news-state">
+        <AppIcon name="inbox" :size="30"/>
+        <strong>{{ T.home.newsEmptyTitle }}</strong>
+        <p>{{ T.home.newsEmptyHint }}</p>
+      </div>
+
+      <div v-else class="home-news-grid reveal">
+        <NuxtLink v-if="featured" :to="`/news/${featured.slug}`" class="featured-news">
+          <div class="featured-news-image">
+            <img v-if="assetUrl(featured.cover)" :src="assetUrl(featured.cover)" :alt="featured.title"
+                 width="990" height="520" loading="lazy"/>
+            <div v-else class="featured-news-fallback">
+              <span class="mono">OUR LITTLE UNIVERSE</span>
+              <AppIcon name="spark" :size="70"/>
+              <span>{{ featured.title }}</span>
+            </div>
+            <span class="image-label mono"><span
+              class="status-dot"/> {{ featured.category?.name ?? T.news.filterAll }}</span><span
+              class="image-arrow"><AppIcon name="diagonal"
+                                            :size="25"/></span>
           </div>
-          <div class="news-meta"><span class="tag">{{ news[0]!.category }}</span>
-            <time class="mono" datetime="2026-11-11">{{ news[0]!.date }}</time>
+          <div class="news-meta"><span class="tag">{{ featured.category?.name ?? T.news.filterAll }}</span>
+            <time class="mono" :datetime="toIsoDate(featured.publishedAt || featured.createdAt)">{{ formatDotDate(featured.publishedAt || featured.createdAt) }}</time>
           </div>
-          <h3>{{ news[0]!.title }}</h3>
-          <p>{{ news[0]!.description }}</p></NuxtLink>
+          <h3>{{ featured.title }}</h3>
+          <p>{{ featured.summary || T.common.emptyHint }}</p></NuxtLink>
         <div class="news-list">
-          <NuxtLink v-for="item in news.slice(1)" :key="item.slug" :to="`/news/${item.slug}`" class="news-list-item">
-            <div class="news-meta"><span class="tag">{{ item.category }}</span>
-              <time class="mono" :datetime="item.date.replaceAll('.', '-')">{{ item.date }}</time>
+          <NuxtLink v-for="item in rest" :key="item.slug" :to="`/news/${item.slug}`" class="news-list-item">
+            <div class="news-meta"><span class="tag">{{ item.category?.name ?? T.news.filterAll }}</span>
+              <time class="mono" :datetime="toIsoDate(item.publishedAt || item.createdAt)">{{ formatDotDate(item.publishedAt || item.createdAt) }}</time>
             </div>
             <h3>{{ item.title }}</h3>
-            <p>{{ item.description }}</p><span class="news-read">阅读详情 <AppIcon name="diagonal" :size="16"/></span>
+            <p>{{ item.summary || T.common.emptyHint }}</p><span class="news-read">{{ T.news.readMore }}
+              <AppIcon name="diagonal" :size="16"/></span>
           </NuxtLink>
         </div>
       </div>
@@ -135,3 +188,66 @@ useSeoMeta({
     </div>
   </div>
 </template>
+
+<style scoped>
+.home-news-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 60px 20px;
+    border: 1px solid var(--line);
+    text-align: center;
+    color: var(--muted);
+    font-size: 12px
+}
+
+.home-news-state strong {
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 550
+}
+
+.home-news-spinner {
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--line);
+    border-top-color: var(--lime);
+    border-radius: 50%;
+    animation: home-news-spin .8s linear infinite
+}
+
+@keyframes home-news-spin {
+    to {
+        transform: rotate(360deg)
+    }
+}
+
+.featured-news-fallback {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    color: #c7d6b4;
+    background: #22301c
+}
+
+.featured-news-fallback .mono {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    font-size: 9px;
+    letter-spacing: .12em
+}
+
+.featured-news-fallback span:last-child {
+    position: absolute;
+    bottom: 20px;
+    left: 20px;
+    font-size: 13px;
+    font-weight: 650
+}
+</style>

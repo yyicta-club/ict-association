@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {T} from '~/data/texts'
+
 const {toasts, remove} = useToast()
 
 const toneMap = {
@@ -25,7 +27,7 @@ const iconMap = {
           <strong>{{ toast.title }}</strong>
           <small v-if="toast.description">{{ toast.description }}</small>
         </div>
-        <button class="admin-toast-close" type="button" aria-label="关闭提示" @click="remove(toast.id)">
+        <button class="admin-toast-close" type="button" :aria-label="T.common.closeToast" @click="remove(toast.id)">
           <AdminIcon name="close" :size="14"/>
         </button>
       </div>

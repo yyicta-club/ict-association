@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {T} from '~/data/texts'
+
 const props = defineProps<{
     items: {name: string, value: number, color: string}[]
     unit?: string
@@ -30,7 +32,7 @@ const segments = computed(() => {
 <template>
   <div class="admin-donut-wrap">
     <div class="admin-donut">
-      <svg viewBox="0 0 160 160" role="img" aria-label="分类分布环形图">
+      <svg viewBox="0 0 160 160" role="img" :aria-label="T.admin.overview.categoryChartLabel">
         <circle class="donut-track" cx="80" cy="80" :r="R"/>
         <circle v-for="segment in segments" :key="segment.name" class="donut-seg" cx="80" cy="80" :r="R"
                 :stroke="segment.color"
@@ -41,7 +43,7 @@ const segments = computed(() => {
       <div class="admin-donut-center">
         <div>
           <strong>{{ total }}</strong>
-          <small>{{ unit || '总计' }}</small>
+          <small>{{ unit || T.common.total }}</small>
         </div>
       </div>
     </div>

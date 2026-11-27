@@ -1,19 +1,30 @@
 <script setup lang="ts">
-import {notifications} from '~/data/admin'
+/**
+ * 后台顶栏。
+ *
+ * - 标题映射取自 `T.admin.layout.menu.*`
+ * - 通知面板：`GET /admin/notifications/list` 后端尚未实现，只展示占位说明
+ * - 右上角管理员信息取自 `useAdminAuth()` 的真实登录态
+ */
+import {T} from '~/data/texts'
 
 const emit = defineEmits<{ toggle: [] }>()
 
 const route = useRoute()
-const {push} = useToast()
+const {admin} = useAdminAuth()
 
 const titles: Record<string, {title: string, sub: string}> = {
-    '/admin/overview': {title: '概览', sub: 'OVERVIEW'},
-    '/admin/posts': {title: '文章管理', sub: 'POSTS'},
-    '/admin/messages': {title: '留言管理', sub: 'MESSAGES'},
-    '/admin/settings': {title: '站点设置', sub: 'SETTINGS'}
+    '/admin/overview': {title: T.admin.layout.menu.overview, sub: 'OVERVIEW'},
+    '/admin/posts': {title: T.admin.layout.menu.posts, sub: 'POSTS'},
+    '/admin/messages': {title: T.admin.layout.menu.messages, sub: 'MESSAGES'},
+    '/admin/settings': {title: T.admin.layout.menu.settings, sub: 'SETTINGS'},
+    '/admin/account': {title: T.admin.layout.menu.account, sub: 'ACCOUNT'}
 }
 
-const current = computed(() => titles[route.path] || {title: '管理后台', sub: 'CONSOLE'})
+const current = computed(() => titles[route.path] || {
+    title: T.admin.layout.brandName,
+    sub: T.admin.layout.brandSub
+})
 
 const now = ref('')
 let timer: ReturnType<typeof setInterval> | undefined
@@ -41,20 +52,19 @@ function onDocClick(event: MouseEvent) {
 onMounted(() => document.addEventListener('click', onDocClick))
 onUnmounted(() => document.removeEventListener('click', onDocClick))
 
-const unread = computed(() => notifications.filter(item => item.unread).length)
+/** 管理员显示名：优先昵称，其次用户名 */
+const displayName = computed(() => {
+    return admin.value?.nickname || admin.value?.username || T.admin.layout.avatarFallback
+})
 
-function markAllRead() {
-    notifications.forEach(item => {
-        item.unread = false
-    })
-    push({type: 'success', title: '已全部标记为已读', description: '演示模式 · 未接入后端'})
-}
+/** 头像文字：显示名首字 */
+const avatarText = computed(() => displayName.value.slice(0, 1) || T.admin.layout.avatarFallback)
 </script>
 
 <template>
   <header class="admin-topbar">
     <div class="admin-topbar-left">
-      <button class="admin-burger" type="button" aria-label="打开菜单" @click="emit('toggle')">
+      <button class="admin-burger" type="button" :aria-label="T.nav.openMenu" @click="emit('toggle')">
         <AdminIcon name="menu" :size="17"/>
       </button>
       <div class="admin-topbar-title" :key="route.path">
@@ -66,36 +76,32 @@ function markAllRead() {
     <div class="admin-topbar-right">
       <label class="admin-search">
         <AdminIcon name="search" :size="15"/>
-        <input type="search" placeholder="搜索文章、留言…">
+        <input type="search" :placeholder="T.admin.layout.searchPlaceholder">
       </label>
 
       <span class="admin-clock"><b>{{ now || '--:--:--' }}</b></span>
 
       <div ref="notifyRoot" style="position: relative">
-        <button class="admin-icon-btn" type="button" aria-label="通知" @click="showNotify = !showNotify">
+        <button class="admin-icon-btn" type="button" :aria-label="T.admin.layout.notificationsTitle"
+                @click="showNotify = !showNotify">
           <AdminIcon name="bell" :size="16"/>
-          <span v-if="unread" class="admin-dot-badge">{{ unread }}</span>
         </button>
 
         <Transition name="admin-drop">
           <div v-if="showNotify" class="admin-notify-panel">
             <div class="admin-notify-head">
-              <span>通知</span>
-              <button class="mono" type="button" style="color: var(--lime)" @click="markAllRead">全部已读</button>
+              <span>{{ T.admin.layout.notificationsTitle }}</span>
             </div>
-            <ul class="admin-notify-list">
-              <li v-for="item in notifications" :key="item.id" :class="{'is-unread': item.unread}">
-                <a href="#" @click.prevent="showNotify = false">
-                  <p>{{ item.title }}</p>
-                  <small>{{ item.time }}</small>
-                </a>
-              </li>
-            </ul>
+            <div class="admin-empty">
+              <AdminIcon name="inbox" :size="34"/>
+              <strong>{{ T.admin.layout.notificationsNotReady }}</strong>
+              <p>{{ T.admin.layout.notificationsEmpty }}</p>
+            </div>
           </div>
         </Transition>
       </div>
 
-      <span class="admin-avatar is-square" title="协会管理员">管</span>
+      <span class="admin-avatar is-square" :title="displayName">{{ avatarText }}</span>
     </div>
   </header>
 </template>

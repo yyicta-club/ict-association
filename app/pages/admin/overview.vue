@@ -1,62 +1,87 @@
 <script setup lang="ts">
-import {
-    adminStats,
-    categoryShare,
-    mockMessages,
-    mockPosts,
-    sparklineMessages,
-    sparklinePending,
-    sparklinePosts,
-    sparklineViews,
-    visitSeries
-} from '~/data/admin'
+/**
+ * 后台概览。
+ *
+ * - 概览聚合接口 `GET /admin/stats/overview` 后端尚未实现 →
+ *   统计卡与图表区一律使用占位（`--` / 占位说明），保持原有视觉结构
+ * - 「最近发布」「最新留言」接真实接口：
+ *   `GET /admin/article/list?pageSize=5`、`GET /admin/comment/list?pageSize=4`
+ */
+import type {AdminCommentItem, ArticleListItem, Paged} from '~/types/api'
+import {apiGet} from '~/utils/api'
+import {formatDate, formatDateTime, formatNumber} from '~/utils/format'
+import {T} from '~/data/texts'
 
-definePageMeta({layout: 'admin'})
+definePageMeta({layout: 'admin', middleware: 'admin'})
 
-useHead({title: '概览 · 管理后台 · 信息通信技术协会'})
+useHead({title: T.admin.overview.seoTitle})
 
 const {push} = useToast()
 
-const stats = computed(() => [
+/** 统计卡（概览接口未就绪，数值统一占位） */
+const statCards = [
     {
-        label: 'POSTS', caption: '累计发布文章', value: adminStats.posts, delta: adminStats.postsDelta,
-        icon: 'file', tone: '#c2f970', series: sparklinePosts
+        label: T.admin.overview.stats.posts.label,
+        caption: T.admin.overview.stats.posts.caption,
+        icon: 'file',
+        tone: '#c2f970'
     },
     {
-        label: 'VIEWS', caption: '近 30 日浏览量', value: adminStats.views, delta: adminStats.viewsDelta,
-        icon: 'chart', tone: '#a6c6e5', series: sparklineViews
+        label: T.admin.overview.stats.views.label,
+        caption: T.admin.overview.stats.views.caption,
+        icon: 'chart',
+        tone: '#a6c6e5'
     },
     {
-        label: 'MESSAGES', caption: '累计收到留言', value: adminStats.messages, delta: adminStats.messagesDelta,
-        icon: 'mail', tone: '#e4b397', series: sparklineMessages
+        label: T.admin.overview.stats.messages.label,
+        caption: T.admin.overview.stats.messages.caption,
+        icon: 'mail',
+        tone: '#e4b397'
     },
     {
-        label: 'PENDING', caption: '待处理留言', value: adminStats.pending, delta: adminStats.pendingDelta,
-        icon: 'inbox', tone: '#c5b6e9', series: sparklinePending, invert: true
+        label: T.admin.overview.stats.pending.label,
+        caption: T.admin.overview.stats.pending.caption,
+        icon: 'inbox',
+        tone: '#c5b6e9'
     }
-])
+]
 
-const moved = computed(() => {
-    const source = [
-        {name: '不止代码，也一起创造世界。', meta: '486 次浏览'},
-        {name: '在「到梦空间」，找到我们的部落。', meta: '312 次浏览'},
-        {name: '前端开放夜 · 第一期回顾', meta: '421 次浏览'},
-        {name: '你的技术成长，从一声 Hello 开始。', meta: '287 次浏览'},
-        {name: '社团服务器使用指南', meta: '534 次浏览'}
-    ]
-    return source
-})
+/* ---------- 最近发布（真实接口） ---------- */
 
-const recentPosts = computed(() => mockPosts.slice(0, 5))
-const recentMessages = computed(() => mockMessages.slice(0, 4))
+const {
+    data: recentPosts,
+    pending: postsPending,
+    error: postsError,
+    refresh: refreshPosts
+} = await useAsyncData(
+    'admin:overview-recent-posts',
+    () => apiGet<Paged<ArticleListItem>>('/admin/article/list', {page: 1, pageSize: 5})
+)
+
+/* ---------- 最新留言（真实接口） ---------- */
+
+const {
+    data: recentMessages,
+    pending: messagesPending,
+    error: messagesError,
+    refresh: refreshMessages
+} = await useAsyncData(
+    'admin:overview-recent-messages',
+    () => apiGet<Paged<AdminCommentItem>>('/admin/comment/list', {page: 1, pageSize: 4})
+)
+
+/** 列表项（空值安全，便于模板直接遍历） */
+const recentPostItems = computed(() => recentPosts.value?.items ?? [])
+const recentMessageItems = computed(() => recentMessages.value?.items ?? [])
 
 const timestamp = ref('')
 onMounted(() => {
     timestamp.value = new Date().toLocaleString('zh-CN', {hour12: false})
 })
 
+/** 后端暂无导出接口，先给出提示 */
 function exportReport() {
-    push({type: 'info', title: '已生成演示报表', description: '演示模式 · 未接入后端'})
+    push({type: 'info', title: T.admin.overview.notReadyTitle, description: T.admin.overview.notReadyHint})
 }
 </script>
 
@@ -70,49 +95,76 @@ function exportReport() {
           <span class="eyebrow-divider"/>
           <span class="mono">{{ timestamp }}</span>
         </p>
-        <h1>概览</h1>
-        <p>协会内容与访客互动的整体表现。所有指标为演示数据，未接入后端。</p>
+        <h1>{{ T.admin.overview.title }}</h1>
+        <p>{{ T.admin.overview.description }}</p>
+        <p>{{ T.admin.overview.notReadyHint }}</p>
       </div>
       <div class="admin-page-actions">
         <button class="admin-btn" type="button" @click="exportReport">
           <AdminIcon name="download" :size="15"/>
-          导出报表
+          {{ T.admin.overview.export }}
         </button>
         <NuxtLink to="/admin/posts" class="admin-btn is-primary">
           <AdminIcon name="plus" :size="15"/>
-          新建文章
+          {{ T.admin.overview.createPost }}
         </NuxtLink>
       </div>
     </header>
 
     <section class="admin-grid admin-grid-4">
-      <AdminStatCard v-for="(stat, index) in stats" :key="stat.label" v-bind="stat"
-                     :style="{animationDelay: `${index * 70}ms`, animation: 'admin-rise .55s ease both'}"/>
+      <article v-for="(stat, index) in statCards" :key="stat.label" class="admin-panel admin-stat"
+               :style="{'--tone': stat.tone, animationDelay: `${index * 70}ms`, animation: 'admin-rise .55s ease both'}">
+        <div class="admin-stat-top">
+          <span class="admin-stat-label">{{ stat.label }}</span>
+          <span class="admin-stat-icon">
+            <AdminIcon :name="stat.icon" :size="15"/>
+          </span>
+        </div>
+
+        <div>
+          <div class="admin-stat-value">
+            <span>{{ T.common.placeholder }}</span>
+          </div>
+          <p class="admin-stat-caption">{{ stat.caption }}</p>
+        </div>
+
+        <div class="admin-stat-foot">
+          <span/>
+        </div>
+      </article>
     </section>
 
     <section class="admin-grid admin-grid-21" style="margin-top: 20px">
       <article class="admin-panel">
         <div class="admin-panel-head">
           <div>
-            <h2>近 7 日访问趋势</h2>
-            <p>演示序列 · 悬停查看具体数值</p>
+            <h2>{{ T.admin.overview.trendTitle }}</h2>
+            <p>{{ T.admin.overview.trendHint }}</p>
           </div>
           <span class="mono muted">LAST 7 DAYS</span>
         </div>
         <div class="admin-panel-body">
-          <AdminChartLine :series="visitSeries" :height="220"/>
+          <div class="admin-empty">
+            <AdminIcon name="chart" :size="34"/>
+            <strong>{{ T.admin.overview.notReadyTitle }}</strong>
+            <p>{{ T.admin.overview.notReadyHint }}</p>
+          </div>
         </div>
       </article>
 
       <article class="admin-panel">
         <div class="admin-panel-head">
           <div>
-            <h2>文章分类分布</h2>
-            <p>按内容分类统计</p>
+            <h2>{{ T.admin.overview.categoryTitle }}</h2>
+            <p>{{ T.admin.overview.categoryHint }}</p>
           </div>
         </div>
         <div class="admin-panel-body">
-          <AdminChartDonut :items="categoryShare" unit="篇"/>
+          <div class="admin-empty">
+            <AdminIcon name="layers" :size="34"/>
+            <strong>{{ T.admin.overview.notReadyTitle }}</strong>
+            <p>{{ T.admin.overview.notReadyHint }}</p>
+          </div>
         </div>
       </article>
     </section>
@@ -121,24 +173,45 @@ function exportReport() {
       <article class="admin-panel">
         <div class="admin-panel-head">
           <div>
-            <h2>最近发布</h2>
-            <p>最新更新的协会文章</p>
+            <h2>{{ T.admin.overview.recentPostsTitle }}</h2>
+            <p>{{ T.admin.overview.recentPostsHint }}</p>
           </div>
           <NuxtLink to="/admin/posts" class="admin-btn is-sm is-ghost">
-            查看全部
+            {{ T.common.viewAll }}
             <AdminIcon name="chevron" :size="13"/>
           </NuxtLink>
         </div>
         <div class="admin-panel-body">
-          <div class="admin-feed">
-            <div v-for="(post, index) in recentPosts" :key="post.id" class="admin-feed-item"
+          <div v-if="postsPending" class="admin-empty">
+            <span class="admin-spinner"/>
+            <strong>{{ T.common.loading }}</strong>
+          </div>
+          <div v-else-if="postsError" class="admin-empty">
+            <AdminIcon name="alert" :size="34"/>
+            <strong>{{ T.common.errorTitle }}</strong>
+            <p>{{ T.common.errorHint }}</p>
+            <button class="admin-btn is-sm" type="button" style="margin-top: 16px" @click="refreshPosts()">
+              {{ T.common.retry }}
+            </button>
+          </div>
+          <div v-else-if="!recentPostItems.length" class="admin-empty">
+            <AdminIcon name="inbox" :size="34"/>
+            <strong>{{ T.common.emptyTitle }}</strong>
+            <p>{{ T.common.emptyHint }}</p>
+          </div>
+          <div v-else class="admin-feed">
+            <div v-for="(post, index) in recentPostItems" :key="post.id" class="admin-feed-item"
                  :style="{animationDelay: `${index * 60}ms`}">
               <span class="admin-feed-dot"/>
               <div class="admin-feed-copy">
                 <p><b>{{ post.title }}</b></p>
-                <small>{{ post.date }} · {{ post.category }} · {{ post.views }} 次浏览</small>
+                <small>
+                  {{ formatDate(post.publishedAt || post.createdAt) }}
+                  · {{ post.category ? post.category.name : '—' }}
+                  · {{ formatNumber(post.viewCount) }}
+                </small>
               </div>
-              <AdminStatusBadge :status="post.status"/>
+              <AdminStatusBadge :status="post.status" kind="post"/>
             </div>
           </div>
         </div>
@@ -147,24 +220,41 @@ function exportReport() {
       <article class="admin-panel">
         <div class="admin-panel-head">
           <div>
-            <h2>最新留言</h2>
-            <p>待处理的访客留言</p>
+            <h2>{{ T.admin.overview.recentMessagesTitle }}</h2>
+            <p>{{ T.admin.overview.recentMessagesHint }}</p>
           </div>
           <NuxtLink to="/admin/messages" class="admin-btn is-sm is-ghost">
-            查看全部
+            {{ T.common.viewAll }}
             <AdminIcon name="chevron" :size="13"/>
           </NuxtLink>
         </div>
         <div class="admin-panel-body">
-          <div class="admin-feed">
-            <div v-for="(message, index) in recentMessages" :key="message.id" class="admin-feed-item"
+          <div v-if="messagesPending" class="admin-empty">
+            <span class="admin-spinner"/>
+            <strong>{{ T.common.loading }}</strong>
+          </div>
+          <div v-else-if="messagesError" class="admin-empty">
+            <AdminIcon name="alert" :size="34"/>
+            <strong>{{ T.common.errorTitle }}</strong>
+            <p>{{ T.common.errorHint }}</p>
+            <button class="admin-btn is-sm" type="button" style="margin-top: 16px" @click="refreshMessages()">
+              {{ T.common.retry }}
+            </button>
+          </div>
+          <div v-else-if="!recentMessageItems.length" class="admin-empty">
+            <AdminIcon name="inbox" :size="34"/>
+            <strong>{{ T.common.emptyTitle }}</strong>
+            <p>{{ T.common.emptyHint }}</p>
+          </div>
+          <div v-else class="admin-feed">
+            <div v-for="(message, index) in recentMessageItems" :key="message.id" class="admin-feed-item"
                  :style="{animationDelay: `${index * 60}ms`}">
-              <span class="admin-feed-dot" :style="{'--tone': message.color}"/>
+              <span class="admin-feed-dot" style="--tone: #e4b397"/>
               <div class="admin-feed-copy">
-                <p><b>{{ message.name }}</b> {{ message.content }}</p>
-                <small>{{ message.date }}</small>
+                <p><b>{{ message.username }}</b> {{ message.content }}</p>
+                <small>{{ formatDateTime(message.createdAt) }}</small>
               </div>
-              <AdminStatusBadge :status="message.status"/>
+              <AdminStatusBadge :status="message.status" kind="message"/>
             </div>
           </div>
         </div>
@@ -175,19 +265,16 @@ function exportReport() {
       <article class="admin-panel">
         <div class="admin-panel-head">
           <div>
-            <h2>热读文章</h2>
-            <p>按浏览量排序</p>
+            <h2>{{ T.admin.overview.hotPostsTitle }}</h2>
+            <p>{{ T.admin.overview.hotPostsHint }}</p>
           </div>
           <span class="mono muted">TOP 5</span>
         </div>
         <div class="admin-panel-body">
-          <div class="admin-moved">
-            <div v-for="(item, index) in moved" :key="item.name" class="admin-moved-item"
-                 :style="{animationDelay: `${index * 60}ms`}">
-              <span class="admin-moved-rank">{{ index + 1 }}</span>
-              <span class="admin-moved-name">{{ item.name }}</span>
-              <span class="admin-moved-meta">{{ item.meta }}</span>
-            </div>
+          <div class="admin-empty">
+            <AdminIcon name="trend" :size="34"/>
+            <strong>{{ T.admin.overview.notReadyTitle }}</strong>
+            <p>{{ T.admin.overview.notReadyHint }}</p>
           </div>
         </div>
       </article>
@@ -195,27 +282,27 @@ function exportReport() {
       <article class="admin-panel">
         <div class="admin-panel-head">
           <div>
-            <h2>快捷操作</h2>
-            <p>常用的后台动作</p>
+            <h2>{{ T.admin.overview.quickTitle }}</h2>
+            <p>{{ T.admin.overview.quickHint }}</p>
           </div>
         </div>
         <div class="admin-panel-body">
           <div class="admin-quick-grid">
             <NuxtLink to="/admin/posts" class="admin-quick">
               <span class="admin-quick-icon"><AdminIcon name="plus" :size="15"/></span>
-              <span>新建文章<small>CREATE</small></span>
+              <span>{{ T.admin.overview.quick.create }}<small>CREATE</small></span>
             </NuxtLink>
             <NuxtLink to="/admin/messages" class="admin-quick">
               <span class="admin-quick-icon"><AdminIcon name="mail" :size="15"/></span>
-              <span>处理留言<small>INBOX</small></span>
+              <span>{{ T.admin.overview.quick.messages }}<small>INBOX</small></span>
             </NuxtLink>
-            <NuxtLink to="/admin/settings" class="admin-quick">
-              <span class="admin-quick-icon"><AdminIcon name="settings" :size="15"/></span>
-              <span>站点设置<small>CONFIG</small></span>
+            <NuxtLink to="/admin/account" class="admin-quick">
+              <span class="admin-quick-icon"><AdminIcon name="users" :size="15"/></span>
+              <span>{{ T.admin.overview.quick.account }}<small>ACCOUNT</small></span>
             </NuxtLink>
             <a href="/" class="admin-quick">
               <span class="admin-quick-icon"><AdminIcon name="globe" :size="15"/></span>
-              <span>访问前台<small>SITE</small></span>
+              <span>{{ T.admin.overview.quick.site }}<small>SITE</small></span>
             </a>
           </div>
         </div>

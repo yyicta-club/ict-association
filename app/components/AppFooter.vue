@@ -1,18 +1,22 @@
+<script setup lang="ts">
+import {T} from '~/data/texts'
+</script>
+
 <template>
   <footer class="site-footer">
     <div class="container">
       <div class="footer-top">
         <NuxtLink to="/" class="footer-brand">
           <AppIcon name="code" :size="26"/>
-          信息通信技术协会
+          {{ T.nav.brandName }}
         </NuxtLink>
-        <p>用技术连接彼此，让热爱持续发生。</p><a href="#main-content" class="back-top">回到顶部
+        <p>{{ T.footer.slogan }}</p><a href="#main-content" class="back-top">{{ T.footer.backTop }}
         <AppIcon name="arrow" :size="16"/>
       </a></div>
       <div class="footer-wordmark" aria-hidden="true">STAY CURIOUS<span>↗</span></div>
-      <div class="footer-bottom"><span>© 2026 信息通信技术协会 · 信息工程学院</span><span
-          class="mono footer-built"><span class="status-dot"/> BUILT WITH CURIOSITY & NUXT</span>
-        <NuxtLink to="/join">一起创造点什么
+      <div class="footer-bottom"><span>{{ T.footer.copyright }}</span><span
+          class="mono footer-built"><span class="status-dot"/> {{ T.footer.builtWith }}</span>
+        <NuxtLink to="/join">{{ T.footer.createLink }}
           <AppIcon name="diagonal" :size="14"/>
         </NuxtLink>
       </div>

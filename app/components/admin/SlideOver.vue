@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {T} from '~/data/texts'
+
 const props = defineProps<{
     modelValue: boolean
     title: string
@@ -35,7 +37,7 @@ watch(() => props.modelValue, value => {
             <h2>{{ title }}</h2>
             <p v-if="description">{{ description }}</p>
           </div>
-          <button class="admin-icon-btn" type="button" aria-label="关闭" @click="close">
+          <button class="admin-icon-btn" type="button" :aria-label="T.common.close" @click="close">
             <AdminIcon name="close" :size="16"/>
           </button>
         </header>

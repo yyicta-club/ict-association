@@ -1,32 +1,65 @@
 <script setup lang="ts">
+/**
+ * 管理员登录。
+ *
+ * - 真实鉴权：`POST /admin/login`，由 `useAdminAuth().login()` 统一处理
+ * - 失败时展示后端返回的中文文案（`useAdminAuth().error`）
+ * - 成功后跳转到 `route.query.redirect`（仅接受站内 `/admin/...` 路径）
+ */
+import {T} from '~/data/texts'
+
 definePageMeta({layout: 'admin-auth'})
 
-useHead({title: '管理员登录 · 信息通信技术协会'})
+useHead({title: T.admin.login.seoTitle})
+
+const route = useRoute()
+const {token, pending, error, login} = useAdminAuth()
 
 const account = ref('')
 const password = ref('')
-const remember = ref(true)
 const showPassword = ref(false)
-const loading = ref(false)
-const error = ref('')
+const localError = ref('')
 
-const {push} = useToast()
+/** 本地校验错误优先，其次是后端返回的错误文案 */
+const displayError = computed(() => localError.value || error.value)
 
-function submit() {
+/** 重新输入时清掉上一次的错误提示 */
+watch([account, password], () => {
+    localError.value = ''
     error.value = ''
+})
 
-    if (!account.value.trim() || !password.value.trim()) {
-        error.value = '请填写管理员账号与密码'
+/** 已登录时不再停留在登录页 */
+if (token.value) {
+    await navigateTo('/admin/overview', {replace: true})
+}
+
+/** 只接受站内后台路径，避免开放重定向 */
+function resolveRedirect(): string {
+    const raw = route.query.redirect
+    const target = Array.isArray(raw) ? raw[0] : raw
+    if (typeof target === 'string'
+        && !target.startsWith('//')
+        && !target.includes('://')
+        && (target === '/admin' || target.startsWith('/admin/'))) {
+        return target
+    }
+    return '/admin/overview'
+}
+
+async function submit() {
+    localError.value = ''
+
+    const username = account.value.trim()
+    if (!username || !password.value) {
+        localError.value = T.admin.login.emptyCredential
         return
     }
 
-    loading.value = true
-    // 演示模式：不做任何后端校验，延时后直接进入概览。
-    setTimeout(() => {
-        loading.value = false
-        push({type: 'success', title: '登录成功', description: '演示模式 · 未接入后端'})
-        navigateTo('/admin/overview')
-    }, 1200)
+    const ok = await login(username, password.value)
+    if (!ok) return
+
+    await navigateTo(resolveRedirect(), {replace: true})
 }
 </script>
 
@@ -40,24 +73,24 @@ function submit() {
         <AdminIcon name="layers" :size="19"/>
       </span>
       <span>
-        <strong>信息通信技术协会</strong>
-        <small>ADMIN CONSOLE</small>
+        <strong>{{ T.admin.layout.brandName }}</strong>
+        <small>{{ T.admin.login.brandSub }}</small>
       </span>
     </div>
 
     <div class="admin-auth-copy">
       <p class="eyebrow">
         <span class="status-dot"/>
-        <span class="mono">PRIVATE · STAFF ONLY</span>
+        <span class="mono">{{ T.admin.login.eyebrow }}</span>
       </p>
-      <h1>协会内容<br>管理工作台</h1>
-      <p>管理公告与动态、审阅访客留言、维护站点信息。所有数据均为演示数据，本次未接入后端。</p>
+      <h1>{{ T.admin.login.titleLine1 }}<br>{{ T.admin.login.titleLine2 }}</h1>
+      <p>{{ T.admin.login.description }}</p>
     </div>
 
     <div class="admin-auth-terminal">
       <div class="admin-auth-terminal-bar">
         <i/><i/><i/>
-        <span>ict-admin@console</span>
+        <span>{{ T.admin.login.terminalHost }}</span>
       </div>
       <div class="admin-auth-terminal-body">
         <div><span class="dim">$</span> npm run dev</div>
@@ -74,64 +107,55 @@ function submit() {
       <header>
         <p class="eyebrow">
           <span class="section-number">01</span>
-          <span class="mono">SIGN IN</span>
+          <span class="mono">{{ T.admin.login.signInEyebrow }}</span>
         </p>
-        <h2>管理员登录</h2>
-        <p>请使用协会分配的账号进入管理工作台。</p>
+        <h2>{{ T.admin.login.cardTitle }}</h2>
+        <p>{{ T.admin.login.cardDescription }}</p>
       </header>
 
       <form novalidate @submit.prevent="submit">
         <div class="admin-field-group">
-          <label class="admin-input-label" for="admin-account">管理员账号</label>
+          <label class="admin-input-label" for="admin-account">{{ T.admin.login.accountLabel }}</label>
           <div class="admin-input-wrap">
             <input id="admin-account" v-model="account" class="admin-input" type="text" autocomplete="username"
-                   placeholder="请输入账号">
+                   :placeholder="T.admin.login.accountPlaceholder">
           </div>
         </div>
 
         <div class="admin-field-group">
-          <label class="admin-input-label" for="admin-password">登录密码</label>
+          <label class="admin-input-label" for="admin-password">{{ T.admin.login.passwordLabel }}</label>
           <div class="admin-input-wrap">
             <input id="admin-password" v-model="password" class="admin-input"
                    :type="showPassword ? 'text' : 'password'" autocomplete="current-password"
-                   placeholder="请输入密码">
-            <button class="admin-input-action" type="button" :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+                   :placeholder="T.admin.login.passwordPlaceholder">
+            <button class="admin-input-action" type="button"
+                    :aria-label="showPassword ? T.admin.login.hidePassword : T.admin.login.showPassword"
                     @click="showPassword = !showPassword">
               <AdminIcon :name="showPassword ? 'eye-off' : 'eye'" :size="16"/>
             </button>
           </div>
         </div>
 
-        <p v-if="error" class="admin-error-text">
+        <p v-if="displayError" class="admin-error-text">
           <AdminIcon name="alert" :size="13"/>
-          {{ error }}
+          {{ displayError }}
         </p>
 
-        <div class="admin-auth-row">
-          <label class="admin-checkline">
-            <input v-model="remember" class="admin-check" type="checkbox">
-            <span>记住这台设备</span>
-          </label>
-          <a href="#" class="text-link" style="font-size: 11.5px; gap: 7px" @click.prevent>
-            忘记密码？
-          </a>
-        </div>
-
-        <button class="admin-btn is-primary admin-auth-submit" type="submit" :disabled="loading">
-          <span v-if="loading" class="admin-spinner"/>
+        <button class="admin-btn is-primary admin-auth-submit" type="submit" :disabled="pending">
+          <span v-if="pending" class="admin-spinner"/>
           <AdminIcon v-else name="logout" :size="15"/>
-          {{ loading ? '正在进入…' : '登录工作台' }}
+          {{ pending ? T.admin.login.submitting : T.admin.login.submit }}
         </button>
       </form>
 
       <div class="admin-auth-hint">
         <AdminIcon name="info" :size="15"/>
-        <span>当前为演示版本：任意账号与密码均可登录，不会发送任何网络请求。接入后端后，此处将替换为真实鉴权请求。</span>
+        <span>{{ T.admin.login.hint }}</span>
       </div>
 
       <p class="admin-auth-foot">
         <NuxtLink to="/">
-          返回协会站点
+          {{ T.admin.login.backToSite }}
           <AdminIcon name="chevron" :size="12"/>
         </NuxtLink>
       </p>

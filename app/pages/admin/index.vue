@@ -1,7 +1,9 @@
 <script setup lang="ts">
-definePageMeta({layout: 'admin'})
+import {T} from '~/data/texts'
 
-useHead({title: '管理后台 · 信息通信技术协会'})
+definePageMeta({layout: 'admin', middleware: 'admin'})
+
+useHead({title: `${T.admin.layout.brandName} · ${T.admin.layout.brandSub}`})
 
 await navigateTo('/admin/overview', {replace: true})
 </script>
