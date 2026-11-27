@@ -7,7 +7,24 @@
  * - 校验失败一律发生在任何数据库读写之前（路由层先跑本模块，再进服务层）
  * - 报错文案不回显用户输入，避免把正文 / 标题等原始内容写进日志
  */
-import type { ValidationResult } from './validation'
+import type { QueryEntries, ValidationResult } from './validation'
+import {
+  PAGE_DEFAULT,
+  PAGE_MAX,
+  PAGE_SIZE_DEFAULT,
+  PAGE_SIZE_MAX,
+  isJsonObject,
+  parseBoundedIntParam,
+  parsePagingParams,
+  parseQueryEntries,
+  rejectUnknownFields,
+  validateQueryShape,
+  validateSlug,
+} from './validation'
+
+/** 通用请求体 / 查询参数校验已上移到 utils/validation.ts，这里保留导出以兼容既有引用 */
+export { parseQueryEntries, rejectUnknownFields }
+export type { QueryEntries } from './validation'
 
 /** 标题最大长度，对齐 articles.title VARCHAR(200) */
 export const ARTICLE_TITLE_MAX_LENGTH = 200
@@ -34,10 +51,9 @@ export const ARTICLE_STATUS_LABELS: Record<ArticleStatus, string> = {
 }
 
 /**
- * slug 字符集：小写字母、数字，单个连字符分隔。
- * 不允许大写字母、空格、下划线、中文，也不允许首尾连字符与连续连字符。
+ * slug 字符集与通用校验实现在 utils/validation.ts：
+ * 文章、分类、标签共用同一份规则，避免出现第二份实现。
  */
-const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 /** HTML 注释 */
 const HTML_COMMENT_PATTERN = /<!--[\s\S]*?-->/
@@ -139,25 +155,11 @@ export function validateArticleTitle(raw: unknown): ValidationResult<string> {
 /**
  * 校验并归一化 slug（URL 标识）。
  * 只允许小写字母、数字与连字符；不区分大小写地拒绝非法写法。
+ *
+ * 规则来自 utils/validation.ts 的通用实现（与分类、标签共用同一份）。
  */
 export function validateArticleSlug(raw: unknown): ValidationResult<string> {
-  if (raw === undefined || raw === null) {
-    return { ok: false, message: 'slug 不能为空' }
-  }
-  if (typeof raw !== 'string') {
-    return { ok: false, message: 'slug 必须是字符串' }
-  }
-  const value = raw.trim()
-  if (value === '') {
-    return { ok: false, message: 'slug 不能为空' }
-  }
-  if (value.length > ARTICLE_SLUG_MAX_LENGTH) {
-    return { ok: false, message: `slug 长度不能超过 ${ARTICLE_SLUG_MAX_LENGTH} 位` }
-  }
-  if (!SLUG_PATTERN.test(value)) {
-    return { ok: false, message: 'slug 只能包含小写字母、数字和连字符' }
-  }
-  return { ok: true, value }
+  return validateSlug(raw, ARTICLE_SLUG_MAX_LENGTH, 'slug')
 }
 
 /**
@@ -325,17 +327,17 @@ export const ADMIN_ARTICLE_DETAIL_FIELDS = ['id'] as const
 /** 关键词最大长度 */
 export const ARTICLE_KEYWORD_MAX_LENGTH = 200
 
-/** 列表默认页码 */
-export const ARTICLE_PAGE_DEFAULT = 1
+/** 列表默认页码（与通用分页默认值一致） */
+export const ARTICLE_PAGE_DEFAULT = PAGE_DEFAULT
 
-/** 列表默认每页条数 */
-export const ARTICLE_PAGE_SIZE_DEFAULT = 20
+/** 列表默认每页条数（与通用分页默认值一致） */
+export const ARTICLE_PAGE_SIZE_DEFAULT = PAGE_SIZE_DEFAULT
 
 /** 列表页码上限（避免 OFFSET 溢出） */
-export const ARTICLE_PAGE_MAX = 1_000_000
+export const ARTICLE_PAGE_MAX = PAGE_MAX
 
 /** 列表每页条数上限 */
-export const ARTICLE_PAGE_SIZE_MAX = 100
+export const ARTICLE_PAGE_SIZE_MAX = PAGE_SIZE_MAX
 
 /** 批量删除：原始数组最少项数 */
 export const BATCH_DELETE_MIN_IDS = 1
@@ -347,24 +349,9 @@ export const BATCH_DELETE_MAX_IDS = 100
 export const BATCH_DELETE_BODY_MAX_BYTES = 8 * 1024
 
 /**
- * 拒绝未知字段。
- * 请求体只允许出现白名单里的字段，多余字段一律 400。
+ * 拒绝未知字段与 JSON 对象判断已上移到 utils/validation.ts，
+ * 文章、分类、标签、评论、轮播图各模块共用同一份实现。
  */
-export function rejectUnknownFields(
-  body: Record<string, unknown>,
-  allowed: readonly string[],
-): ValidationResult<true> {
-  const unknown = Object.keys(body).filter((key) => !allowed.includes(key))
-  if (unknown.length > 0) {
-    return { ok: false, message: `不支持的字段: ${unknown.join(', ')}` }
-  }
-  return { ok: true, value: true }
-}
-
-/** 判断请求体是否为 JSON 对象（排除数组与 null） */
-function isJsonObject(body: unknown): body is Record<string, unknown> {
-  return typeof body === 'object' && body !== null && !Array.isArray(body)
-}
 
 /** 创建接口的解析结果 */
 export type CreateArticleRequest = {
@@ -590,93 +577,11 @@ export function parseBatchDeleteArticleRequest(
 
 /* ============================ 查询参数解析 ============================ */
 
-/** 查询参数条目（保留重复出现的参数） */
-export type QueryEntries = Map<string, string[]>
-
 /**
- * 解析查询字符串，**保留重复参数**。
- *
- * Hono 的 `c.req.query()` 对同名参数只返回第一个值，
- * 这里自己解析，才能识别"重复查询参数"这类非法输入。
+ * 查询参数解析的通用实现已上移到 utils/validation.ts
+ * （parseQueryEntries / validateQueryShape / parseBoundedIntParam / parsePagingParams），
+ * 这里只保留文章模块特有的参数解析，避免出现第二份实现。
  */
-export function parseQueryEntries(search: string): QueryEntries {
-  const entries: QueryEntries = new Map()
-  const raw = search.startsWith('?') ? search.slice(1) : search
-  if (raw === '') return entries
-
-  for (const [key, value] of new URLSearchParams(raw).entries()) {
-    const list = entries.get(key)
-    if (list) {
-      list.push(value)
-    } else {
-      entries.set(key, [value])
-    }
-  }
-  return entries
-}
-
-/**
- * 校验查询参数的结构：未知参数与重复参数一律拒绝。
- */
-function validateQueryShape(
-  entries: QueryEntries,
-  allowed: readonly string[],
-): ValidationResult<true> {
-  const unknown = [...entries.keys()].filter((key) => !allowed.includes(key))
-  if (unknown.length > 0) {
-    return { ok: false, message: `不支持的参数: ${unknown.join(', ')}` }
-  }
-  for (const [key, values] of entries) {
-    if (values.length > 1) {
-      return { ok: false, message: `参数 ${key} 不能重复` }
-    }
-  }
-  return { ok: true, value: true }
-}
-
-/**
- * 解析带范围的整数查询参数。
- *
- * 只接受十进制整数字符串（`"1"` 合法；`"1.5"` / `"abc"` / `"-1"` / `""` 一律拒绝）。
- */
-function parseBoundedIntParam(
-  raw: string,
-  name: string,
-  min: number,
-  max: number,
-): ValidationResult<number> {
-  const value = raw.trim()
-  if (!/^\d+$/.test(value)) {
-    return { ok: false, message: `${name} 必须是整数` }
-  }
-  const parsed = Number(value)
-  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
-    return { ok: false, message: `${name} 必须在 ${min} 到 ${max} 之间` }
-  }
-  return { ok: true, value: parsed }
-}
-
-/** 解析分页参数（缺省 page=1 / pageSize=20，超界一律失败） */
-function parsePagingParams(
-  entries: QueryEntries,
-): ValidationResult<{ page: number; pageSize: number }> {
-  const pageRaw = entries.get('page')?.[0]
-  const pageSizeRaw = entries.get('pageSize')?.[0]
-
-  const page =
-    pageRaw === undefined
-      ? ({ ok: true, value: ARTICLE_PAGE_DEFAULT } as const)
-      : parseBoundedIntParam(pageRaw, 'page', 1, ARTICLE_PAGE_MAX)
-  if (!page.ok) return page
-
-  const pageSize =
-    pageSizeRaw === undefined
-      ? ({ ok: true, value: ARTICLE_PAGE_SIZE_DEFAULT } as const)
-      : parseBoundedIntParam(pageSizeRaw, 'pageSize', 1, ARTICLE_PAGE_SIZE_MAX)
-  if (!pageSize.ok) return pageSize
-
-  return { ok: true, value: { page: page.value, pageSize: pageSize.value } }
-}
 
 /** 解析分类筛选参数（精确匹配，不自动包含子分类） */
 function parseCategoryIdParam(entries: QueryEntries): ValidationResult<number | null> {

@@ -87,6 +87,19 @@ export async function ping(): Promise<boolean> {
   }
 }
 
+/**
+ * 判断是否为 MySQL 唯一索引冲突。
+ *
+ * mysql2 的错误对象上带有 code 属性。
+ * 服务层用它做"先查重给友好提示，再用 ER_DUP_ENTRY 兜底并发"的第二道防线。
+ */
+export function isDuplicateEntryError(error: unknown): boolean {
+  if (error && typeof error === 'object' && 'code' in error) {
+    return (error as { code?: unknown }).code === 'ER_DUP_ENTRY'
+  }
+  return false
+}
+
 /** 关闭连接池（进程退出时调用） */
 export async function closePool(): Promise<void> {
   await pool.end()

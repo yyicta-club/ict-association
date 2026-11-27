@@ -6,6 +6,7 @@
  * - POST /admin/article/setting        部分修改文章
  * - POST /admin/article/delete         软删除文章
  * - POST /admin/article/batch-delete   批量软删除文章
+ * - POST /admin/article/tags           设置文章标签（全量替换）
  *
  * 约定：
  * - 整组路由统一挂 adminAuth，未登录一律 401
@@ -26,6 +27,7 @@ import {
   updateArticle,
 } from '../../services/article.service'
 import type { CreateArticleInput, UpdateArticleInput } from '../../services/article.service'
+import { setArticleTags } from '../../services/tag.service'
 import { recordSystemLog } from '../../services/system-log.service'
 import type { HonoEnv } from '../../types'
 import {
@@ -40,6 +42,7 @@ import {
 import { readLimitedBody } from '../../utils/multipart'
 import { getClientIp, getRequestPath } from '../../utils/request'
 import { AppError, ErrorCode, failure, success } from '../../utils/response'
+import { parseSetArticleTagsRequest } from '../../utils/tag-validation'
 
 export const adminArticleRoutes = new Hono<HonoEnv>()
 
@@ -68,6 +71,9 @@ function searchOf(c: Context<HonoEnv>): string {
  *
  * 详情只允许出现文章 id、状态、变更字段名等元信息：
  * 绝不写入正文、标题、摘要等用户内容，也不写入完整请求体。
+ *
+ * module 默认为 'article'（文章模块）；标签相关接口传 'tag'，
+ * 既有调用点不需要改动，行为完全不变。
  */
 function writeAuditLog(
   c: Context<HonoEnv>,
@@ -75,12 +81,13 @@ function writeAuditLog(
   level: 'INFO' | 'WARN',
   statusCode: number,
   detail: string,
+  module: string = 'article',
 ): Promise<void> {
   return recordSystemLog(
     {
       level,
       operation,
-      module: 'article',
+      module,
       operatorId: c.get('admin') ? Number(c.get('admin').sub) : null,
       ip: getClientIp(c),
       requestPath: getRequestPath(c),
@@ -277,6 +284,48 @@ adminArticleRoutes.post('/batch-delete', async (c) => {
   } catch (error) {
     if (error instanceof AppError) {
       await writeAuditLog(c, '批量删除文章', 'WARN', error.status, `批量删除失败: ${error.message}`)
+      return c.json(failure(error.code, error.message), error.status)
+    }
+    throw error
+  }
+})
+
+// ---------- POST /admin/article/tags ----------
+adminArticleRoutes.post('/tags', async (c) => {
+  const body = await readJsonBody(c)
+  if (body === null) {
+    return c.json(failure(ErrorCode.BAD_REQUEST, '请求体必须是合法的 JSON'), 400)
+  }
+
+  // 1. 纯函数校验：失败时不触碰数据库，也不写审计
+  const parsed = parseSetArticleTagsRequest(body)
+  if (!parsed.ok) {
+    return c.json(failure(ErrorCode.BAD_REQUEST, parsed.message), 400)
+  }
+
+  // 2. 业务处理：同一事务内全量替换该文章的标签关联
+  const { articleId, tagIds } = parsed.value
+  try {
+    const result = await setArticleTags(parsed.value, c.env?.articleStore)
+    await writeAuditLog(
+      c,
+      '设置文章标签',
+      'INFO',
+      200,
+      `设置成功: articleId=${articleId}, 标签数=${tagIds.length}, tagIds=[${tagIds.join(', ')}]`,
+      'tag',
+    )
+    return c.json(success(result, '设置成功'), 200)
+  } catch (error) {
+    if (error instanceof AppError) {
+      await writeAuditLog(
+        c,
+        '设置文章标签',
+        'WARN',
+        error.status,
+        `设置文章标签失败: ${error.message}`,
+        'tag',
+      )
       return c.json(failure(error.code, error.message), error.status)
     }
     throw error

@@ -1,7 +1,8 @@
 /**
  * 游客端文章路由：
- * - GET /tourist/articles        已发布文章列表（分类筛选 + 分页）
- * - GET /tourist/articles/:slug  文章详情（同时递增浏览量）
+ * - GET /tourist/articles             已发布文章列表（分类筛选 + 分页）
+ * - GET /tourist/articles/:slug       文章详情（同时递增浏览量）
+ * - GET /tourist/articles/:slug/comments 文章的楼层评论（公开，**不含 email / ip**）
  *
  * 安全约定：
  * - 公开接口，只返回 `status = 1`（已发布）且 `deleted_at IS NULL` 的文章
@@ -17,8 +18,10 @@ import {
   readPublicArticleDetail,
   readPublicArticleDetailWithViewCount,
 } from '../../services/article.service'
+import { listArticleCommentFloors } from '../../services/comment.service'
 import type { HonoEnv } from '../../types'
 import { parseTouristArticleListQuery, validateArticleSlug } from '../../utils/article-validation'
+import { parseTouristCommentListQuery } from '../../utils/comment-validation'
 import { AppError, ErrorCode, failure, success } from '../../utils/response'
 
 export const touristArticleRoutes = new Hono<HonoEnv>()
@@ -70,6 +73,32 @@ touristArticleRoutes.get('/:slug', async (c) => {
   } catch (error) {
     if (error instanceof AppError) {
       c.header('Cache-Control', 'no-store')
+      return c.json(failure(error.code, error.message), error.status)
+    }
+    throw error
+  }
+})
+
+// ---------- GET /tourist/articles/:slug/comments ----------
+touristArticleRoutes.get('/:slug/comments', async (c) => {
+  // 1. slug 复用既有规则校验：格式不合法直接 400，不查询数据库
+  const slug = validateArticleSlug(c.req.param('slug'))
+  if (!slug.ok) {
+    return c.json(failure(ErrorCode.BAD_REQUEST, slug.message), 400)
+  }
+
+  // 2. 分页参数校验：未知参数与重复参数一律 400
+  const parsed = parseTouristCommentListQuery(searchOf(c))
+  if (!parsed.ok) {
+    return c.json(failure(ErrorCode.BAD_REQUEST, parsed.message), 400)
+  }
+
+  // 3. 按楼层取评论（公开视图：绝不含 email / ip）
+  try {
+    const result = await listArticleCommentFloors(slug.value, parsed.value, c.env?.articleStore)
+    return c.json(success(result, '查询成功'), 200)
+  } catch (error) {
+    if (error instanceof AppError) {
       return c.json(failure(error.code, error.message), error.status)
     }
     throw error

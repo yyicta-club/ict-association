@@ -27,6 +27,14 @@ export const ErrorCode = {
   RESOURCE_NOT_FOUND: 40402,
   /** 文章不存在（或已被软删除） */
   ARTICLE_NOT_FOUND: 40403,
+  /** 评论不存在 */
+  COMMENT_NOT_FOUND: 40404,
+  /** 分类不存在 */
+  CATEGORY_NOT_FOUND: 40405,
+  /** 轮播图不存在 */
+  BANNER_NOT_FOUND: 40406,
+  /** 标签不存在 */
+  TAG_NOT_FOUND: 40407,
   /** 账户名或邮箱冲突（唯一索引冲突兜底） */
   ADMIN_CONFLICT: 40900,
   /** 账户名已存在 */
@@ -37,6 +45,12 @@ export const ErrorCode = {
   RESOURCE_CONFLICT: 40903,
   /** 文章 slug 已被占用 */
   ARTICLE_SLUG_CONFLICT: 40904,
+  /** 标签名或 slug 已被占用 */
+  TAG_CONFLICT: 40905,
+  /** 分类 slug 已被占用 */
+  CATEGORY_SLUG_CONFLICT: 40906,
+  /** 分类被文章或子分类引用 */
+  CATEGORY_IN_USE: 40907,
   /** 单个上传文件超过大小上限 */
   FILE_TOO_LARGE: 41300,
   /** 上传请求体超过大小上限 */
@@ -68,11 +82,18 @@ export const ERROR_HTTP_STATUS: Record<number, ContentfulStatusCode> = {
   [ErrorCode.ADMIN_NOT_FOUND]: 404,
   [ErrorCode.RESOURCE_NOT_FOUND]: 404,
   [ErrorCode.ARTICLE_NOT_FOUND]: 404,
+  [ErrorCode.COMMENT_NOT_FOUND]: 404,
+  [ErrorCode.CATEGORY_NOT_FOUND]: 404,
+  [ErrorCode.BANNER_NOT_FOUND]: 404,
+  [ErrorCode.TAG_NOT_FOUND]: 404,
   [ErrorCode.ADMIN_CONFLICT]: 409,
   [ErrorCode.USERNAME_EXISTS]: 409,
   [ErrorCode.EMAIL_EXISTS]: 409,
   [ErrorCode.RESOURCE_CONFLICT]: 409,
   [ErrorCode.ARTICLE_SLUG_CONFLICT]: 409,
+  [ErrorCode.TAG_CONFLICT]: 409,
+  [ErrorCode.CATEGORY_SLUG_CONFLICT]: 409,
+  [ErrorCode.CATEGORY_IN_USE]: 409,
   [ErrorCode.FILE_TOO_LARGE]: 413,
   [ErrorCode.REQUEST_TOO_LARGE]: 413,
   [ErrorCode.IMAGE_PIXEL_LIMIT_EXCEEDED]: 413,

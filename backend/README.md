@@ -128,9 +128,17 @@ backend/
 ├── tsconfig.json             # ESNext + bundler 解析 + strict + bun types
 ├── README.md
 ├── docs/
-│   ├── openapi-article-read.yaml # 本次新增 5 个接口的 OpenAPI 规格（可导入 Apifox）
+│   ├── openapi-article-read.yaml # 文章读取 5 个接口的 OpenAPI 3.0.3 规格（可导入 Apifox）
+│   ├── openapi-categories.yaml   # 分类 5 个接口的 OpenAPI 3.0.3 规格（可导入 Apifox）
+│   ├── openapi-tags.yaml         # 标签 4 个接口的 OpenAPI 3.0.3 规格（可导入 Apifox）
+│   ├── openapi-comments.yaml     # 评论 7 个接口的 OpenAPI 3.0.3 规格（可导入 Apifox）
+│   ├── openapi-banners.yaml      # 轮播图 5 个接口的 OpenAPI 3.0.3 规格（可导入 Apifox）
 │   ├── articles.md             # 文章接口手册（契约 / 处理流程 / 错误场景 / 故障排查）
 │   ├── static-files.md         # 静态资源接口手册
+│   ├── categories.md           # 分类接口手册（删除转移语义 / 防环规则）
+│   ├── tags.md                 # 标签与文章标签关联接口手册
+│   ├── comments.md             # 评论接口手册（楼层结构 / 审核流 / 邮箱隔离 / 限流）
+│   ├── banners.md              # 轮播图接口手册（时间窗边界 / 图片引用）
 │   └── unimplemented-endpoints.md # 未开发接口清单（已完成 / 待开发对照盘点）
 ├── scripts/
 │   ├── init-db.ts            # 读取并执行 src/db/v1.sql（建库建表 + 初始数据）
@@ -140,6 +148,10 @@ backend/
 │   ├── article.test.ts       # 文章入参校验与更新计划单测（纯函数，不访问数据库）
 │   ├── article-query.test.ts # 文章查询 / 批量删除的校验与服务层测试（假数据库句柄）
 │   ├── article-routes.test.ts# 文章查询 / 批量删除的接口层测试（假数据库句柄）
+│   ├── category.test.ts      # 分类模块：校验 / 防环 / 转移删除事务（假数据库句柄）
+│   ├── tag.test.ts           # 标签模块：唯一冲突 / 级联删除 / 全量替换事务（假数据库句柄）
+│   ├── comment.test.ts       # 评论模块：root_id 推导 / 楼层查询 / 点赞 / 邮箱隔离 / 限流
+│   ├── banner.test.ts        # 轮播图模块：时间窗过滤 / 图片引用校验 / 更新分支
 │   ├── utils.test.ts         # 单元测试：密码 / JWT / 限流器 / 响应体 / 入参校验 / 日志脱敏
 │   ├── image-inspect.test.ts # 图片签名识别 / 完整解码 / 像素上限
 │   ├── trusted-proxy.test.ts # 可信代理：IP 归一化 / CIDR 匹配 / 代理链解析
@@ -161,17 +173,28 @@ backend/
     │   │   ├── index.ts      # /admin 路由组
     │   │   ├── auth.ts       # POST /admin/login
     │   │   ├── user.ts       # POST /admin/user/create、/admin/user/settings
-    │   │   ├── article.ts    # /admin/article/* 六个接口（列表 / 详情 / 创建 / 修改 / 删除 / 批量删除）
+    │   │   ├── article.ts    # /admin/article/* 七个接口（含 POST /admin/article/tags）
+    │   │   ├── category.ts   # /admin/category/* 四个接口（列表 / 新建 / 修改 / 删除）
+    │   │   ├── tag.ts        # /admin/tag/* 三个接口（列表 / 新建 / 删除）
+    │   │   ├── comment.ts    # /admin/comment/* 四个接口（列表 / 详情 / 审核 / 软删除）
+    │   │   ├── banner.ts     # /admin/banner/* 五个接口（列表 / 新建 / 修改 / 删除）
     │   │   └── static-file.ts # 上传 / 列表 / 软删除 / 恢复
     │   ├── tourist/
     │   │   ├── index.ts      # /tourist 路由组
-    │   │   ├── article.ts    # GET /tourist/articles、/tourist/articles/:slug（详情自增浏览量）
+    │   │   ├── article.ts    # GET /tourist/articles、/:slug（详情自增浏览量）、/:slug/comments
+    │   │   ├── category.ts   # GET /tourist/categories
+    │   │   ├── comment.ts    # POST /tourist/comments、/tourist/comments/:id/like（含限流）
+    │   │   ├── banner.ts     # GET /tourist/banners（时间窗过滤）
     │   │   └── static-file.ts # POST /tourist/static-files/upload（公开，仅评论配图）
     │   └── static-file-upload.ts # 上传处理逻辑（管理员 / 游客入口共用同一段实现）
     ├── services/
     │   ├── admin-auth.service.ts  # 登录业务逻辑 + 登录日志落库
     │   ├── admin-user.service.ts  # 管理员账户创建与资料修改
     │   ├── article.service.ts     # 文章创建 / 修改 / 软删除 / 批量软删除 / 列表 / 详情 + 关联资源校验
+    │   ├── category.service.ts    # 分类列表 / 新建 / 更新（防环）/ 删除（引用检查 + 转移事务）
+    │   ├── tag.service.ts         # 标签列表 / 新建 / 删除 + setArticleTags 全量替换事务
+    │   ├── comment.service.ts     # 发表评论 / 楼层查询 / 点赞 / 后台列表 / 审核 / 软删 / 详情
+    │   ├── banner.service.ts      # 前台时间窗列表 / 后台 CRUD（校验 static_assets 引用）
     │   ├── static-file.service.ts # 分类白名单、落库、列表、软删除与恢复
     │   ├── static-file-dedup.service.ts # 指纹计算、锁名生成、已存文件核对
     │   ├── static-file-storage.service.ts # 路径规划、独占写入、失败清理
@@ -186,9 +209,14 @@ backend/
     │   ├── image-inspect.ts  # 图片签名识别 + 完整解码校验 + 像素上限
     │   ├── multipart.ts      # 限长读取请求体（不信任 Content-Length）+ multipart 解析
     │   ├── query-params.ts   # 查询参数校验（正整数 / 固定枚举）
-    │   ├── article-validation.ts # 文章入参校验（标题/slug/正文安全/状态/布尔/ID/未知字段/查询参数/批量删除）
+    │   ├── validation.ts     # 通用入参校验：slug / 邮箱 / 未知字段 / 查询参数解析 / 分页
+    │   ├── article-validation.ts # 文章入参校验（标题/正文安全/状态/布尔/ID/查询参数/批量删除）
+    │   ├── category-validation.ts # 分类入参校验（名称 / slug / 父级 / 排序 / 删除转移）
+    │   ├── tag-validation.ts # 标签入参校验（名称 / slug 派生 / 删除 / 文章标签关联）
+    │   ├── comment-validation.ts # 评论入参校验（内容安全扫描 / 昵称 / 邮箱 / 楼层 / 审核）
+    │   ├── banner-validation.ts # 轮播图入参校验（标题 / 链接 / 时间格式 / 上下架）
     │   ├── log.ts            # 日志脱敏：describeError() / sanitizeLogDetail()
-    │   └── validation.ts     # 用户名 / 密码 / 邮箱等入参校验
+    │   └── ...
     └── types/index.ts        # AdminRow / AdminPublic / JwtAdminPayload / AppVariables
 ```
 
@@ -196,7 +224,7 @@ backend/
 
 ## 4. API
 
-> 本节只描述**已实现**的接口。尚未开发的接口（评论、分类、标签、轮播图、统计、站点设置等）见 [`docs/unimplemented-endpoints.md`](docs/unimplemented-endpoints.md)。
+> 本节只描述**已实现**的接口。尚未开发的接口（统计、站点设置、管理员账户补齐等）见 [`docs/unimplemented-endpoints.md`](docs/unimplemented-endpoints.md)。
 
 ### 4.1 通用响应格式
 
@@ -215,11 +243,18 @@ backend/
 | `40401` | 管理员不存在 | 404 |
 | `40402` | **静态资源不存在** | 404 |
 | `40403` | **文章不存在（或已被软删除）** | 404 |
+| `40404` | **评论不存在** | 404 |
+| `40405` | **分类不存在** | 404 |
+| `40406` | **轮播图不存在** | 404 |
+| `40407` | **标签不存在** | 404 |
 | `40900` | 账户名或邮箱冲突 | 409 |
 | `40901` | 账户名已存在 | 409 |
 | `40902` | 邮箱已被占用 | 409 |
 | `40903` | **资源指纹冲突 / 已存文件校验失败** | 409 |
 | `40904` | **文章 slug 已被占用** | 409 |
+| `40905` | **标签名或 slug 已被占用** | 409 |
+| `40906` | **分类 slug 已被占用** | 409 |
+| `40907` | **分类被文章或子分类引用** | 409 |
 | `41300` | **单个上传文件超过大小上限** | 413 |
 | `41301` | **上传请求体超过大小上限** | 413 |
 | `41302` | **图片累计解码像素超过上限** | 413 |
@@ -703,6 +738,82 @@ Content-Type: application/json
 }
 ```
 
+### 4.15 基础内容四模块（分类 / 标签 / 评论 / 轮播图）
+
+> 本节只列接口与关键语义，完整契约见
+> [`docs/categories.md`](docs/categories.md)、[`docs/tags.md`](docs/tags.md)、
+> [`docs/comments.md`](docs/comments.md)、[`docs/banners.md`](docs/banners.md)。
+>
+> **Apifox 导入**：对应的 OpenAPI 3.0.3 规格为
+> [`docs/openapi-categories.yaml`](docs/openapi-categories.yaml)、
+> [`docs/openapi-tags.yaml`](docs/openapi-tags.yaml)、
+> [`docs/openapi-comments.yaml`](docs/openapi-comments.yaml)、
+> [`docs/openapi-banners.yaml`](docs/openapi-banners.yaml)
+> —— 项目设置 → 导入数据 → OpenAPI/Swagger → 选择文件；
+> 四个文件导入**同一个项目**即可拼出全部 21 个接口（每个文件自带 schemas，可单独导入）。
+
+**分类（`categories`）**
+
+| 方法 | 路径 | 鉴权 | 用途 |
+| --- | --- | --- | --- |
+| GET | `/admin/category/list` | 管理员 | 分类列表（不分页，`data` 直接是数组，按 `sort_order` / `id` 排序） |
+| POST | `/admin/category/create` | 管理员 | 新建分类 |
+| POST | `/admin/category/update` | 管理员 | 改名 / 改排序 / 改父级（**防自引用与防挂到自己的后代下**） |
+| POST | `/admin/category/delete` | 管理员 | 删除分类（**有引用默认拒绝**，可带 `transfer_to_category_id` 先转移） |
+| GET | `/tourist/categories` | 公开 | 前台分类筛选栏数据（与后台列表复用同一服务函数） |
+
+- 删除是**物理删除**（表无 `deleted_at`）：默认有文章或子分类引用时拒绝 → 409 `40907`；
+  请求体带 `transfer_to_category_id` 时，在**同一事务**内把文章与子分类转移到目标分类再删除。
+- slug 唯一：先查重给友好提示，再用 `ER_DUP_ENTRY` 兜底并发 → 409 `40906`。
+
+**标签（`tags` / `article_tags`）**
+
+| 方法 | 路径 | 鉴权 | 用途 |
+| --- | --- | --- | --- |
+| GET | `/admin/tag/list` | 管理员 | 标签列表（不分页） |
+| POST | `/admin/tag/create` | 管理员 | 新建标签（name / slug 冲突 → 409 `40905`；slug 缺省时由 name 派生） |
+| POST | `/admin/tag/delete` | 管理员 | 删除标签（物理删除，`article_tags` 由外键 `ON DELETE CASCADE` 清理） |
+| POST | `/admin/article/tags` | 管理员 | 设置文章标签（**全量替换**：`{ articleId, tagIds }`，去重后上限 20） |
+
+- `tagIds` 里任何一个 id 不存在一律 **400**；文章不存在或已软删 → 404 `40403`。
+- 全量替换在**同一事务**内完成：`DELETE FROM article_tags WHERE article_id = ?` + 一条多值 `INSERT`。
+
+**评论（`comments`）**
+
+| 方法 | 路径 | 鉴权 | 用途 |
+| --- | --- | --- | --- |
+| POST | `/tourist/comments` | 公开 | 游客发表评论（昵称 + 内容 + 可选邮箱 + 可选配图），**固定 `status = 0` 待审核** |
+| GET | `/tourist/articles/:slug/comments` | 公开 | 按楼层查评论（两步查询，一次取出整层楼） |
+| POST | `/tourist/comments/:id/like` | 公开 | 点赞（单条原子自增，封顶 `INT UNSIGNED` 上限） |
+| GET | `/admin/comment/list` | 管理员 | 评论列表（状态 / 文章筛选 + 分页） |
+| POST | `/admin/comment/audit` | 管理员 | 审核通过（`status = 1`）/ 驳回（`status = 2`） |
+| POST | `/admin/comment/delete` | 管理员 | 软删除评论（置 `status = 2`，不物理删除） |
+| GET | `/admin/comment/detail` | 管理员 | 查看邮箱等**仅后台可见**字段 |
+
+- **两级楼**：回复时服务端推导 `root_id = parent.root_id ?? parent.id`；
+  父评论必须同文章且 `status = 1`。
+- **email 只写库、前台绝不展示**：仅 `GET /admin/comment/detail` 返回 `email` 与 `ip`；
+  后台列表含正文（要审阅）但不含 email。
+- **配图不加字段**：把 Markdown 图片语法拼进 `content`（图片先经
+  `POST /tourist/static-files/upload` 上传后取 URL）。
+- 限流：发表 5 次 / 5 分钟 / IP，点赞 30 次 / 1 分钟 / IP，超限 429 `42900` + `Retry-After`。
+
+**轮播图（`banners`）**
+
+| 方法 | 路径 | 鉴权 | 用途 |
+| --- | --- | --- | --- |
+| GET | `/tourist/banners` | 公开 | 首页轮播（按 `sort_order` 排序，遵守 `status` 与 `start_at`/`end_at` 时间窗） |
+| GET | `/admin/banner/list` | 管理员 | 轮播图管理列表（不过滤上下架） |
+| POST | `/admin/banner/create` | 管理员 | 新建轮播图（图片引用 `static_assets.id`） |
+| POST | `/admin/banner/update` | 管理员 | 改标题 / 链接 / 排序 / 上下架（只 SET 真正变化的字段） |
+| POST | `/admin/banner/delete` | 管理员 | 删除轮播图（物理删除） |
+
+- **时间窗边界**：`start_at` / `end_at` 为 `NULL` 表示不限；`end_at` 是**闭区间**
+  （`end_at >= NOW()` 仍然可见）；两者都提供时 `end_at` 必须晚于 `start_at`。
+- **时间格式只接受** `YYYY-MM-DD HH:mm:ss` 与 `YYYY-MM-DDTHH:mm:ss`（服务器本地时间），
+  其它写法一律 400。
+- 图片资源不存在或已软删 → 404 `40402`（复用静态资源错误码）。
+
 ---
 
 ## 5. 安全约定
@@ -751,7 +862,22 @@ Content-Type: application/json
 - **批量删除受限**：原始数组 1..100 项、每项必须是数字类型的正安全整数；请求体按实际读取字节数限制 8 KiB（不信任 `Content-Length`）；同一事务内按 id 升序锁定，统一写 `deleted_at`，失败整批回滚。
 - **审计日志不记正文**：`system_logs`（`module = 'article'`）只记录文章 id、状态、变更字段名、数量等元信息，**绝不记录正文、标题、摘要、关键词或完整请求体**；批量删除只记操作者、数量与必要 id；日志写入失败不影响主流程。
 
-### 5.3 上线前还需
+### 5.3 基础内容四模块相关
+
+- **鉴权**：后台 16 个接口（分类 4 + 标签 3 + 文章标签 1 + 评论 4 + 轮播图 4）整组挂 `adminAuth`，未登录一律 401 `40100`；游客端 5 个接口（分类 / 楼层评论 / 发表评论 / 点赞 / 轮播图）是公开的。
+- **先校验后落库**：各模块的入参校验都是纯函数（`src/utils/*-validation.ts`），**任何校验失败都在触碰数据库之前返回 400**，且不写审计日志。
+- **slug 规则只有一份**：`utils/validation.ts` 的 `validateSlug` 被文章、分类、标签共用；查询参数解析（未知参数 / 重复参数 / 整数范围）同样只有一份。
+- **唯一性双重防御**：分类 slug、标签 name / slug 都先查重给友好提示，再用 `ER_DUP_ENTRY` 兜底并发冲突。
+- **邮箱与 IP 只在后台可见**：`comments.email` 与 `comments.ip` 只写库、只由服务端从请求上下文取得；前台三个接口的响应体**不含**这两个字段，后台列表也不含，只有 `GET /admin/comment/detail` 返回。
+- **评论先审后显**：游客评论固定 `status = 0`（待审核），前台只展示 `status = 1`；审核通过置 1，驳回与软删除都置 2。
+- **评论内容只允许纯 Markdown**：复用文章侧同一套扫描（原始 HTML / 不安全 scheme），但**允许 Markdown 图片语法**——配图拼在 `content` 里，不新增字段。
+- **点赞原子自增**：单条 `UPDATE ... SET like_count = LEAST(like_count, 上限-1) + 1 WHERE id = ? AND status = 1`，不读改写，无竞态丢计数，达到无符号上限保持上限。
+- **分类防环**：改父级与删除转移都会沿 `parent_id` 父链上溯，父级不能是自己、也不能是自己的后代。
+- **删除语义分层**：分类 / 标签 / 轮播图是**物理删除**（表无 `deleted_at`）；文章与评论是**软删除**（`deleted_at` / `status = 2`），行为随各模块契约单独说明，不混用。
+- **限流复用既有设施**：评论发表与点赞直接实例化既有的 `FixedWindowRateLimiter`（与登录限流同一实现），不新建中间件文件；429 复用 `42900` 并带 `Retry-After`。
+- **审计日志只记元信息**：`module` 分别为 `category` / `tag` / `comment` / `banner`，只记 id、状态、数量与变更字段名，**绝不记录正文、昵称、邮箱、链接或完整请求体**；点赞**不写审计日志**（高频操作会撑爆日志表），只靠限流兜底。
+
+### 5.4 上线前还需
 
 - 启用 HTTPS、所有 `/admin` 写接口挂 `adminAuth`、多实例部署时把限流换成 Redis、日志脱敏
 
@@ -789,20 +915,24 @@ pnpm test            # -> bun test
 | 命令 | 结果 |
 | --- | --- |
 | `pnpm run typecheck` | **通过**，无类型错误（`tsc --noEmit` 退出码 0，无输出） |
-| `pnpm test` | **通过**，**268 个用例全部通过，0 失败**（`Ran 268 tests across 7 files`，869 次 `expect()` 断言） |
+| `pnpm test` | **通过**，**415 个用例全部通过，0 失败**（`Ran 415 tests across 11 files`，1707 次 `expect()` 断言） |
 
 `pnpm test` 的用例分布：
 
 | 测试文件 | 用例数 | 覆盖内容 |
 | --- | --- | --- |
-| `test/trusted-proxy.test.ts` | 62 | IP 归一化（去前导零 / 端口 / zone id / IPv4-mapped 折回）、IPv4 与 IPv6 解析、CIDR 匹配、`TRUSTED_PROXIES` 列表解析、可信代理链自右向左剥离、伪造转发头无效 |
+| `test/trusted-proxy.test.ts` | 62 | IP 归一化（去前零 / 端口 / zone id / IPv4-mapped 折回）、IPv4 与 IPv6 解析、CIDR 匹配、`TRUSTED_PROXIES` 列表解析、可信代理链自右向左剥离、伪造转发头无效 |
 | `test/article.test.ts` | 42 | 文章入参校验（标题 / slug / 摘要长度与格式、状态枚举、布尔值、ID、未知字段）、正文 Markdown 安全边界（空值 / 超长 / 原始 HTML / 不安全 scheme / 混淆绕过 / 合法 Markdown）、创建 / 修改 / 删除请求解析、`buildArticleUpdatePlan` 只更新变化字段、文章错误码映射 |
 | `test/article-query.test.ts` | 47 | 列表 / 详情 / 批量删除的**查询参数校验**（分页边界、未知与重复参数、分类与状态组合、关键词长度与空白）、批量删除请求体校验（数组类型、1..100 数量、每项为数字类型、去重顺序）、服务层筛选构建（权限条件固定、关键词转义）、列表不读正文、排序固定、关联字段为空、浏览量自增与事务回滚、批量删除的升序锁定与跳过逻辑 |
 | `test/image-inspect.test.ts` | 34 | 文件头签名识别（PNG / JPEG / WebP / GIF）、格式伪装与非图片识别、规范扩展名与 MIME、完整解码校验、累计像素上限（含动画帧数计费） |
 | `test/utils.test.ts` | 43 | 密码哈希往返与随机盐、JWT 往返 / 篡改 / 过期 / 错密钥拒绝、有效期解析、限流器、响应体与错误码映射（含静态资源错误码）、入参校验、日志脱敏 |
 | `test/app.test.ts` | 17 | `adminAuth` 中间件（无 token / 伪造 token / 合法 token）、未知路由 404、`/tourist` 占位接口、CORS 白名单、`/admin/user/*` 与 `/admin/article/*` 的鉴权拦截 |
 | `test/article-routes.test.ts` | 23 | 游客端列表 / 详情的公开性、公开数据隔离、详情含正文与浏览量自增、`Cache-Control: no-store`、**HEAD 不计数**、404 统一错误码；后台列表 / 详情的鉴权与参数校验；批量删除的返回结构、请求体上限 413、审计只记数量与 id |
-| **合计** | **268** | |
+| `test/category.test.ts` | 33 | 分类入参校验（名称 / slug / 父级 / 排序 / 未知字段）、slug 冲突 40906、父级不存在 40405、**改父级防环**、删除时引用检查 40907、**转移删除事务的 SQL 顺序与参数**、事务回滚、后台鉴权、游客端列表 |
+| `test/tag.test.ts` | 34 | 标签入参校验与 **slug 派生规则**（纯中文名 → 400）、name / slug 冲突 40905 与 `ER_DUP_ENTRY` 兜底、标签不存在 40407、删除只发一条 `DELETE`（级联由外键负责）、`setArticleTags` 的校验（空数组 / 超 20 / 非数字）、文章不存在 40403、**tagId 不存在 → 400**、全量替换事务与回滚 |
+| `test/comment.test.ts` | 40 | **root_id 推导**（两级楼）、评论内容安全扫描（原始 HTML / 不安全 scheme / Markdown 图片放行）、**楼层两步查询**与回复归组、**前台响应不含 email 与 ip**、后台列表不含 email 而详情含、点赞原子自增与 40404、**限流分支**（429 + `Retry-After`）、审核只接受 1/2、软删除置 2、后台鉴权 |
+| `test/banner.test.ts` | 40 | 前台时间窗 SQL 片段与参数、后台列表不含时间窗、时间格式归一化与 9 种非法写法 400、`end_at <= start_at` 400、图片资源不存在 40402、不安全链接 400、更新不存在 40406、部分更新只 SET 变化字段、删除不存在 40406、后台鉴权 |
+| **合计** | **415** | |
 
 > 上述用例**全部不连接任何真实数据库**：服务层与接口层通过注入的假句柄
 > （`src/db/index.ts` 的 `DbStore`）验证 SQL 与返回映射，

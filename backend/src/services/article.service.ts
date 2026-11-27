@@ -10,7 +10,7 @@
  * - 列表的可见范围（游客端只看已发布）由服务端固定，客户端无法覆盖
  * - 服务函数可以注入数据库句柄（默认直连连接池），便于在隔离环境下测试
  */
-import { defaultDbStore, execute, query } from '../db'
+import { defaultDbStore, execute, isDuplicateEntryError, query } from '../db'
 import type { DbConnection, DbStore, SqlValue } from '../db'
 import type { ArticleStatus } from '../utils/article-validation'
 import { AppError, ErrorCode } from '../utils/response'
@@ -148,17 +148,6 @@ export type ArticleUpdatePlan = {
   values: SqlValue[]
   /** 发生变化的字段名 */
   changedFields: string[]
-}
-
-/**
- * 判断是否为 MySQL 唯一索引冲突。
- * mysql2 的错误对象上带有 code 属性。
- */
-function isDuplicateEntryError(error: unknown): boolean {
-  if (error && typeof error === 'object' && 'code' in error) {
-    return (error as { code?: unknown }).code === 'ER_DUP_ENTRY'
-  }
-  return false
 }
 
 /**

@@ -13,7 +13,7 @@ export type SystemLogInput = {
   level: 'INFO' | 'WARN' | 'ERROR'
   /** 操作名，如 管理员登录 / 创建管理员 */
   operation: string
-  /** 模块名，如 auth / user */
+  /** 模块名，如 auth / user / article / category / tag / comment / banner */
   module: string
   /** 操作者 admins.id；游客或系统操作为 null */
   operatorId: number | null
