@@ -127,7 +127,7 @@ CREATE TABLE system_logs (
                              id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
                              level        ENUM('ERROR','WARN','INFO') NOT NULL DEFAULT 'INFO' COMMENT '等级: 错误/警告/日志',
                              operation    VARCHAR(100) NOT NULL COMMENT '操作名, 如 发表评论/登录/上传文件',
-                             module       VARCHAR(50)  NULL COMMENT '模块: article/comment/auth/upload',
+                             module       VARCHAR(50)  NULL COMMENT '模块: article/comment/auth/upload/category/tag/banner',
                              operator_id  BIGINT UNSIGNED NULL COMMENT '操作者 admins.id, 游客操作为 NULL',
                              ip           VARCHAR(45)  NULL COMMENT '操作者 IP',
                              request_path VARCHAR(255) NULL COMMENT '请求路径, 如 POST /api/comments',
